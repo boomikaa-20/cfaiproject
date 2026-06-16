@@ -2,7 +2,7 @@ import heapq
 
 # ==========================================
 # Intelligent Campus Navigation Assistant
-# Using A* Search Algorithm
+# A* Search + IDS + Bayes Rule
 # ==========================================
 
 campus = {
@@ -14,8 +14,7 @@ campus = {
 
     "Cafeteria": {
         "Library": (2, 5),
-        "Admin Office": (3, 4),
-        "Parking Area": (6, 10)
+        "Admin Office": (3, 4)
     },
 
     "Computer Lab": {
@@ -30,11 +29,6 @@ campus = {
         "Auditorium": (4, 5)
     },
 
-    "Parking Area": {
-        "Cafeteria": (6, 10),
-        "Auditorium": (3, 4)
-    },
-
     "Classroom Block": {
         "Computer Lab": (3, 4),
         "Auditorium": (2, 2)
@@ -42,38 +36,13 @@ campus = {
 
     "Auditorium": {
         "Admin Office": (4, 5),
-        "Parking Area": (3, 4),
         "Classroom Block": (2, 2)
     }
 }
 
-# ------------------------------------------
-# CO3 : Constraint Satisfaction
-# ------------------------------------------
-
-blocked_paths = [
-    ("Parking Area", "Auditorium")
-]
-
-# ------------------------------------------
-# CO5 : Probabilistic Reasoning
-# ------------------------------------------
-
-traffic_probability = {
-
-    "Library": 0.2,
-    "Cafeteria": 0.9,
-    "Computer Lab": 0.4,
-    "Admin Office": 0.3,
-    "Parking Area": 0.7,
-    "Classroom Block": 0.2,
-    "Auditorium": 0.1
-}
-
-# ------------------------------------------
-# Heuristic Values
-# Estimated distance to Auditorium
-# ------------------------------------------
+# ==========================================
+# A* Heuristic
+# ==========================================
 
 heuristic = {
 
@@ -81,93 +50,178 @@ heuristic = {
     "Cafeteria": 6,
     "Computer Lab": 4,
     "Admin Office": 3,
-    "Parking Area": 5,
     "Classroom Block": 2,
     "Auditorium": 0
 }
 
-# ------------------------------------------
-# Input Formatting
-# ------------------------------------------
+# ==========================================
+# Prior Crowd Probabilities
+# ==========================================
+
+crowd_probability = {
+
+    "Library": 0.2,
+    "Cafeteria": 0.9,
+    "Computer Lab": 0.4,
+    "Admin Office": 0.3,
+    "Classroom Block": 0.2,
+    "Auditorium": 0.1
+}
+
+# ==========================================
+# Normalize Input
+# ==========================================
 
 def normalize_location(user_input):
-    return user_input.strip().title()
 
-# ------------------------------------------
-# CO2 : A* Search Algorithm
-# ------------------------------------------
+    return " ".join(
+        word.capitalize()
+        for word in user_input.strip().split()
+    )
 
-def a_star_navigation(graph, start, goal, mode):
+# ==========================================
+# Bayes Rule
+# ==========================================
 
-    open_list = []
+def posterior_probability(location):
+
+    prior = crowd_probability[location]
+
+    p_noise_given_crowded = 0.8
+    p_noise_given_not_crowded = 0.2
+
+    p_noise = (
+        p_noise_given_crowded * prior
+        +
+        p_noise_given_not_crowded * (1 - prior)
+    )
+
+    posterior = (
+        p_noise_given_crowded * prior
+    ) / p_noise
+
+    return posterior
+
+# ==========================================
+# A* Search
+# ==========================================
+
+def a_star(start, goal, mode):
+
+    pq = []
 
     heapq.heappush(
-        open_list,
-        (heuristic[start], 0, start, [])
+        pq,
+        (0, 0, start, [start])
     )
 
     visited = set()
 
-    while open_list:
+    while pq:
 
-        f_cost, g_cost, node, path = heapq.heappop(open_list)
+        f, g, node, path = heapq.heappop(pq)
+
+        if node == goal:
+            return g, path
 
         if node in visited:
             continue
 
         visited.add(node)
 
-        path = path + [node]
-
-        if node == goal:
-            return g_cost, path
-
-        for neighbor, values in graph[node].items():
-
-            if ((node, neighbor) in blocked_paths or
-                (neighbor, node) in blocked_paths):
-                continue
+        for neighbor, values in campus[node].items():
 
             distance = values[0]
             time = values[1]
 
             if mode == "shortest":
 
-                new_g = g_cost + distance
+                edge_cost = distance
 
             elif mode == "fastest":
 
-                new_g = g_cost + time
+                edge_cost = time
 
-            elif mode == "safest":
+            else:
 
-                safety_penalty = (
-                    traffic_probability[neighbor] * 10
+                edge_cost = posterior_probability(
+                    neighbor
                 )
 
-                new_g = (
-                    g_cost +
-                    distance +
-                    safety_penalty
-                )
+            new_g = g + edge_cost
 
-            new_f = new_g + heuristic[neighbor]
-
-            heapq.heappush(
-                open_list,
-                (new_f, new_g, neighbor, path)
+            new_f = (
+                new_g +
+                heuristic[neighbor]
             )
 
-    return float("inf"), []
+            heapq.heappush(
+                pq,
+                (
+                    new_f,
+                    new_g,
+                    neighbor,
+                    path + [neighbor]
+                )
+            )
 
-# ------------------------------------------
+    return None, None
+
+# ==========================================
+# Depth Limited Search
+# ==========================================
+
+def dls(node, goal, limit, path):
+
+    if node == goal:
+        return path
+
+    if limit <= 0:
+        return None
+
+    for neighbor in campus[node]:
+
+        if neighbor not in path:
+
+            result = dls(
+                neighbor,
+                goal,
+                limit - 1,
+                path + [neighbor]
+            )
+
+            if result:
+                return result
+
+    return None
+
+# ==========================================
+# Iterative Deepening Search
+# ==========================================
+
+def ids(start, goal):
+
+    for depth in range(len(campus) + 1):
+
+        result = dls(
+            start,
+            goal,
+            depth,
+            [start]
+        )
+
+        if result:
+            return result
+
+    return None
+
+# ==========================================
 # Main Program
-# ------------------------------------------
+# ==========================================
 
-print("==========================================")
+print("=" * 42)
 print(" Intelligent Campus Navigation Assistant ")
-print("         Using A* Search")
-print("==========================================")
+print("=" * 42)
 
 print("\nAvailable Locations:\n")
 
@@ -183,10 +237,12 @@ destination = normalize_location(
 )
 
 if source not in campus:
+
     print("\nInvalid Starting Location")
     exit()
 
 if destination not in campus:
+
     print("\nInvalid Destination Location")
     exit()
 
@@ -195,50 +251,112 @@ print("1. Shortest Route")
 print("2. Fastest Route")
 print("3. Safest Route")
 
-choice = input("\nEnter Your Choice: ").strip()
+choice = input("\nEnter Choice: ")
 
 if choice == "1":
+
     mode = "shortest"
 
 elif choice == "2":
+
     mode = "fastest"
 
 elif choice == "3":
+
     mode = "safest"
 
 else:
+
     print("\nInvalid Choice")
     exit()
 
-cost, route = a_star_navigation(
-    campus,
+# ==========================================
+# A* Result
+# ==========================================
+
+cost, route = a_star(
     source,
     destination,
     mode
 )
 
 print("\n===================================")
-print("        Navigation Result")
+print("Navigation Result")
 print("===================================")
 
-if cost == float("inf"):
+print("\nSelected Mode :", mode.upper())
 
-    print("\nNo Route Found")
+print("\nSearch Algorithm Used : A* Search")
+
+print("\nBest Route :")
+print(" -> ".join(route))
+
+if mode == "shortest":
+
+    print("\nTotal Distance :", round(cost, 2))
+
+elif mode == "fastest":
+
+    print("\nTotal Time :", round(cost, 2), "minutes")
 
 else:
 
-    print("\nSelected Mode :", mode.upper())
+    print("\nSafety Score :", round(cost, 3))
 
-    print("\nBest Route :")
-    print(" -> ".join(route))
+# ==========================================
+# Bayesian Probabilities (FOR ALL MODES)
+# ==========================================
 
-    if mode == "shortest":
-        print("\nTotal Distance :", cost)
+print("\n===================================")
+print("Bayesian Crowd Diagnosis")
+print("===================================\n")
 
-    elif mode == "fastest":
-        print("\nTotal Time :", cost, "minutes")
+total = 0
 
-    elif mode == "safest":
-        print("\nSafety Score :", round(cost, 2))
+for location in route:
 
-print("\nSearch Algorithm Used : A* Search")
+    p = posterior_probability(location)
+
+    total += p
+
+    print(
+        f"{location} -> P(Crowded|Noise) = {p:.3f}"
+    )
+
+average = total / len(route)
+
+print(
+    f"\nAverage Posterior Probability = {average:.3f}"
+)
+
+# ==========================================
+# IDS Result
+# ==========================================
+
+ids_route = ids(
+    source,
+    destination
+)
+
+print("\n===================================")
+print("Iterative Deepening Search Result")
+print("===================================\n")
+
+print(" -> ".join(ids_route))
+
+print("\nSearch Algorithm Used : IDS")
+
+# ==========================================
+# CO Mapping
+# ==========================================
+
+print("\n===================================")
+print("AI Concepts Demonstrated")
+print("===================================\n")
+
+print("CO1 -> Graph Representation")
+print("CO2 -> A* Search")
+print("CO3 -> Iterative Deepening Search")
+print("CO4 -> Intelligent Decision Making")
+print("CO5 -> Bayes Rule Inference")
+print("CO6 -> Integrated AI Navigation Pipeline")
