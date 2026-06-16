@@ -2,15 +2,8 @@ import heapq
 
 # ==========================================
 # Intelligent Campus Navigation Assistant
+# Using A* Search Algorithm
 # ==========================================
-
-# -------------------------------------------------
-# CO1 : Problem Formulation & Graph Representation
-# Campus Map using Graph
-# Nodes = Locations
-# Edges = Roads
-# Values = (Distance, Time)
-# -------------------------------------------------
 
 campus = {
 
@@ -54,20 +47,17 @@ campus = {
     }
 }
 
-# -------------------------------------------------
-# CO3 : Constraint Satisfaction Problem (CSP)
-# Blocked / Restricted Paths
-# -------------------------------------------------
+# ------------------------------------------
+# CO3 : Constraint Satisfaction
+# ------------------------------------------
 
 blocked_paths = [
     ("Parking Area", "Auditorium")
 ]
 
-# -------------------------------------------------
+# ------------------------------------------
 # CO5 : Probabilistic Reasoning
-# Crowd Probability
-# Higher value = More crowded
-# -------------------------------------------------
+# ------------------------------------------
 
 traffic_probability = {
 
@@ -80,29 +70,47 @@ traffic_probability = {
     "Auditorium": 0.1
 }
 
-# -------------------------------------------------
-# Function to Fix Case Sensitivity
-# Removes spaces and converts correctly
-# -------------------------------------------------
+# ------------------------------------------
+# Heuristic Values
+# Estimated distance to Auditorium
+# ------------------------------------------
+
+heuristic = {
+
+    "Library": 8,
+    "Cafeteria": 6,
+    "Computer Lab": 4,
+    "Admin Office": 3,
+    "Parking Area": 5,
+    "Classroom Block": 2,
+    "Auditorium": 0
+}
+
+# ------------------------------------------
+# Input Formatting
+# ------------------------------------------
 
 def normalize_location(user_input):
-
     return user_input.strip().title()
 
-# -------------------------------------------------
-# CO2 : Search Algorithm
-# Dijkstra Based Intelligent Navigation
-# -------------------------------------------------
+# ------------------------------------------
+# CO2 : A* Search Algorithm
+# ------------------------------------------
 
-def intelligent_navigation(graph, start, end, mode):
+def a_star_navigation(graph, start, goal, mode):
 
-    queue = [(0, start, [])]
+    open_list = []
+
+    heapq.heappush(
+        open_list,
+        (heuristic[start], 0, start, [])
+    )
 
     visited = set()
 
-    while queue:
+    while open_list:
 
-        cost, node, path = heapq.heappop(queue)
+        f_cost, g_cost, node, path = heapq.heappop(open_list)
 
         if node in visited:
             continue
@@ -111,35 +119,25 @@ def intelligent_navigation(graph, start, end, mode):
 
         path = path + [node]
 
-        if node == end:
-            return cost, path
+        if node == goal:
+            return g_cost, path
 
         for neighbor, values in graph[node].items():
 
-            # -------------------------------------------------
-            # CO3 Covered Here
-            # Constraint Checking
-            # -------------------------------------------------
-
             if ((node, neighbor) in blocked_paths or
                 (neighbor, node) in blocked_paths):
-
                 continue
 
             distance = values[0]
             time = values[1]
 
-            # -------------------------------------------------
-            # CO4 : Intelligent Decision Making
-            # -------------------------------------------------
-
             if mode == "shortest":
 
-                new_cost = cost + distance
+                new_g = g_cost + distance
 
             elif mode == "fastest":
 
-                new_cost = cost + time
+                new_g = g_cost + time
 
             elif mode == "safest":
 
@@ -147,35 +145,34 @@ def intelligent_navigation(graph, start, end, mode):
                     traffic_probability[neighbor] * 10
                 )
 
-                new_cost = (
-                    cost +
+                new_g = (
+                    g_cost +
                     distance +
                     safety_penalty
                 )
 
+            new_f = new_g + heuristic[neighbor]
+
             heapq.heappush(
-                queue,
-                (new_cost, neighbor, path)
+                open_list,
+                (new_f, new_g, neighbor, path)
             )
 
     return float("inf"), []
 
-# -------------------------------------------------
+# ------------------------------------------
 # Main Program
-# -------------------------------------------------
+# ------------------------------------------
 
 print("==========================================")
 print(" Intelligent Campus Navigation Assistant ")
+print("         Using A* Search")
 print("==========================================")
 
 print("\nAvailable Locations:\n")
 
 for place in campus:
     print("-", place)
-
-# -------------------------------------------------
-# User Input
-# -------------------------------------------------
 
 source = normalize_location(
     input("\nEnter Starting Location: ")
@@ -185,23 +182,13 @@ destination = normalize_location(
     input("Enter Destination Location: ")
 )
 
-# -------------------------------------------------
-# Invalid Location Checking
-# -------------------------------------------------
-
 if source not in campus:
-
     print("\nInvalid Starting Location")
     exit()
 
 if destination not in campus:
-
     print("\nInvalid Destination Location")
     exit()
-
-# -------------------------------------------------
-# CO4 : User Decision Making
-# -------------------------------------------------
 
 print("\nSelect Route Preference")
 print("1. Shortest Route")
@@ -210,43 +197,25 @@ print("3. Safest Route")
 
 choice = input("\nEnter Your Choice: ").strip()
 
-# -------------------------------------------------
-# Choice Processing
-# -------------------------------------------------
-
 if choice == "1":
-
     mode = "shortest"
 
 elif choice == "2":
-
     mode = "fastest"
 
 elif choice == "3":
-
     mode = "safest"
 
 else:
-
     print("\nInvalid Choice")
     exit()
 
-# -------------------------------------------------
-# CO6 : Integrated AI Pipeline
-# User Input -> Graph -> Constraints
-# -> Search -> Decision -> Final Route
-# -------------------------------------------------
-
-cost, route = intelligent_navigation(
+cost, route = a_star_navigation(
     campus,
     source,
     destination,
     mode
 )
-
-# -------------------------------------------------
-# Final Output
-# -------------------------------------------------
 
 print("\n===================================")
 print("        Navigation Result")
@@ -261,30 +230,15 @@ else:
     print("\nSelected Mode :", mode.upper())
 
     print("\nBest Route :")
-
     print(" -> ".join(route))
 
     if mode == "shortest":
-
         print("\nTotal Distance :", cost)
 
     elif mode == "fastest":
-
         print("\nTotal Time :", cost, "minutes")
 
     elif mode == "safest":
-
         print("\nSafety Score :", round(cost, 2))
 
-# -------------------------------------------------
-# CO Mapping Summary
-# -------------------------------------------------
-#
-# CO1 -> Graph Representation
-# CO2 -> Search Algorithm
-# CO3 -> Constraint Satisfaction Problem
-# CO4 -> Intelligent Decision Making
-# CO5 -> Probabilistic Reasoning
-# CO6 -> Integrated AI Pipeline
-#
-# -------------------------------------------------
+print("\nSearch Algorithm Used : A* Search")
